@@ -31,7 +31,7 @@ jobs:
 
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,realtime,storage-api,mailpit
 
-      - run: sh supabase/create-mockatoo-provider.sh
+      - run: npx -y @mockatoo/mockatoo@0.3.0 supabase init --providers google
 
       - name: Note skipped full sign-in test
         env:

@@ -111,8 +111,8 @@ function LoginContent() {
     posthog.capture("google_auth_initiated");
 
     // Local dev only: route "Continue with Google" through the Mockatoo mock
-    // OAuth provider (see supabase/create-mockatoo-provider.sh); production
-    // builds always use real Google OAuth.
+    // OAuth provider (registered by `npx @mockatoo/mockatoo supabase init`);
+    // production builds always use real Google OAuth.
     const provider = (
       process.env.NODE_ENV !== "production" &&
       process.env.NEXT_PUBLIC_MOCK_OAUTH === "true"

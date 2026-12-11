@@ -131,12 +131,12 @@ Open Scouts uses Supabase Auth for user authentication, supporting both email/pa
 
 To sign in locally without real Google OAuth credentials, use [Mockatoo](https://mockatoo.globalunderdog.com/docs/supabase), a free mock OAuth provider:
 
-1. Start the local Supabase stack: `bunx supabase start`
-2. Register the mock provider: `sh supabase/create-mockatoo-provider.sh`
+1. Start the local Supabase stack: `supabase start` (needs the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) on your PATH — the next step calls `supabase status`)
+2. Register the mock provider: `npx -y @mockatoo/mockatoo@0.3.0 supabase init --providers google` (prints the local Supabase URL and publishable key for step 3; safe to rerun)
 3. Set `NEXT_PUBLIC_MOCK_OAUTH=true` plus your local Supabase URL/keys in `.env.local`
 4. Run `bun dev` — "Continue with Google" now goes to Mockatoo
 
-Production builds always use real Google OAuth. `bun run test:e2e` runs the sign-in tests against this setup. If the script reports a 404, the committed `supabase/.temp/gotrue-version` pins an Auth version without custom providers — delete that file and restart the stack (`supabase stop && supabase start`).
+Production builds always use real Google OAuth. `bun run test:e2e` runs the sign-in tests against this setup. If that command reports HTTP 404, the committed `supabase/.temp/gotrue-version` pins an Auth version without custom providers — delete that file and restart the stack (`supabase stop && supabase start`).
 
 ### 7. Deploy Edge Functions
 
