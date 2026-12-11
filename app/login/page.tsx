@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import type { Provider } from "@supabase/supabase-js";
 import { safeRedirectPath } from "@/lib/utils";
 import Button from "@/components/shared/button/Button";
 import { Mail, Lock, Loader2 } from "lucide-react";
@@ -109,9 +110,19 @@ function LoginContent() {
     // PostHog: Track Google auth initiation
     posthog.capture("google_auth_initiated");
 
+    // Local dev only: route "Continue with Google" through the Mockatoo mock
+    // OAuth provider (see supabase/create-mockatoo-provider.sh); production
+    // builds always use real Google OAuth.
+    const provider = (
+      process.env.NODE_ENV !== "production" &&
+      process.env.NEXT_PUBLIC_MOCK_OAUTH === "true"
+        ? "custom:mockatoo-google"
+        : "google"
+    ) as Provider;
+
     try {
       const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
+        provider,
         options: {
           redirectTo: `${window.location.origin}/auth/callback?redirectTo=${encodeURIComponent(redirectTo)}&pendingQuery=${encodeURIComponent(pendingQuery)}`,
         },
