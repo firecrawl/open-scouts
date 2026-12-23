@@ -267,6 +267,7 @@ REMINDER: Write your final response like a NEWS BRIEF. DO NOT mention your proce
     ];
 
     let continueLoop = true;
+    let hasFinalResponse = false;
     let loopCount = 0;
     const maxLoops = 7; // Reduced from 10 to stay under Firecrawl rate limits (6 req/min)
     let consecutiveErrors = 0;
@@ -463,6 +464,7 @@ REMINDER: Write your final response like a NEWS BRIEF. DO NOT mention your proce
       } else {
         // No more tool calls, agent is done
         continueLoop = false;
+        hasFinalResponse = true;
 
         // Parse the final response
         const finalContent = assistantMessage.content;
@@ -693,7 +695,7 @@ REMINDER: Write your final response like a NEWS BRIEF. DO NOT mention your proce
     }
 
     // Check if we hit max loops without finishing
-    if (loopCount >= maxLoops || firecrawlApiCallsCount >= maxLoops) {
+    if (!hasFinalResponse && (loopCount >= maxLoops || firecrawlApiCallsCount >= maxLoops)) {
       console.warn(`[${scout.title}] Hit max loops (${maxLoops}), forcing completion`);
 
       // Create a summary indicating incomplete execution
