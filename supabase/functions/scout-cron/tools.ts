@@ -7,7 +7,7 @@ export async function executeSearchTool(args: any, apiKey: string, location?: st
   try {
     const searchPayload: any = {
       query: args.query,
-      limit: args.limit || 5,
+      limit: Number.isInteger(args.limit) ? Math.min(10, Math.max(1, args.limit)) : 5,
       ignoreInvalidURLs: true, // Filter out URLs that can't be scraped (social media, etc.)
       scrapeOptions: {
         maxAge: maxAge || 3600000, // Default to 1 hour if not provided

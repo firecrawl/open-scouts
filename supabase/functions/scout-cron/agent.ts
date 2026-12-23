@@ -46,25 +46,8 @@ function cosineSimilarity(vecA: number[], vecB: number[]): number {
 }
 
 // Execute the scout agent using OpenAI with tools
-export async function executeScoutAgent(scout: Scout, supabase: any): Promise<void> {
+export async function executeScoutAgent(scout: Scout, supabase: any, executionId: string): Promise<void> {
   console.log(`Executing scout: ${scout.title} (${scout.id})`);
-
-  // Create execution record
-  const { data: execution, error: executionError } = await supabase
-    .from("scout_executions")
-    .insert({
-      scout_id: scout.id,
-      status: "running",
-    })
-    .select()
-    .single();
-
-  if (executionError || !execution) {
-    console.error("Error creating execution:", executionError);
-    return;
-  }
-
-  const executionId = execution.id;
   const executionStartTime = Date.now();
   let stepNumber = 0;
   const toolCalls: any[] = [];
@@ -367,6 +350,10 @@ REMINDER: Write your final response like a NEWS BRIEF. DO NOT mention your proce
       // Check if we need to execute tool calls
       if (assistantMessage.tool_calls && assistantMessage.tool_calls.length > 0) {
         for (const toolCall of assistantMessage.tool_calls) {
+          if (firecrawlApiCallsCount >= maxLoops) {
+            continueLoop = false;
+            break;
+          }
           stepNumber++;
           const toolName = toolCall.function.name;
           const toolArgs = JSON.parse(toolCall.function.arguments);
@@ -706,7 +693,7 @@ REMINDER: Write your final response like a NEWS BRIEF. DO NOT mention your proce
     }
 
     // Check if we hit max loops without finishing
-    if (loopCount >= maxLoops) {
+    if (loopCount >= maxLoops || firecrawlApiCallsCount >= maxLoops) {
       console.warn(`[${scout.title}] Hit max loops (${maxLoops}), forcing completion`);
 
       // Create a summary indicating incomplete execution
