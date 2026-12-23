@@ -39,13 +39,15 @@ BEGIN
   END IF;
 
   SELECT * INTO selected_scout FROM scouts WHERE id = p_scout_id FOR UPDATE;
+  IF jsonb_typeof(selected_scout.search_queries) IS DISTINCT FROM 'array' THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
   IF NOT FOUND OR (p_run_type = 'manual' AND selected_scout.user_id IS DISTINCT FROM p_user_id) OR
     NOT COALESCE(selected_scout.is_active, false) OR
     NULLIF(selected_scout.title, '') IS NULL OR NULLIF(selected_scout.goal, '') IS NULL OR
     NULLIF(selected_scout.description, '') IS NULL OR selected_scout.location IS NULL OR
     selected_scout.frequency IS NULL OR
-    CASE WHEN jsonb_typeof(selected_scout.search_queries) = 'array'
-      THEN jsonb_array_length(selected_scout.search_queries) = 0 ELSE true END THEN
+    jsonb_array_length(selected_scout.search_queries) = 0 THEN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
 
