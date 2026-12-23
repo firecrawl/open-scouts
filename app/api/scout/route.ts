@@ -1,6 +1,5 @@
 import { streamText, UIMessage, convertToModelMessages, stepCountIs } from "ai";
 import { openai } from "@ai-sdk/openai";
-import { supabaseServer } from "@/lib/supabase/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { z } from "zod";
 
@@ -46,13 +45,14 @@ export async function POST(req: Request) {
   const { messages, scoutId, location } = body;
 
   // Verify user owns this scout
-  const { data: scout, error: scoutError } = await supabaseServer
+  const { data: scout, error: scoutError } = await supabase
     .from("scouts")
     .select("user_id")
     .eq("id", scoutId)
+    .eq("user_id", user.id)
     .single();
 
-  if (scoutError || !scout || scout.user_id !== user.id) {
+  if (scoutError || !scout) {
     return new Response(
       JSON.stringify({ error: "Scout not found or unauthorized" }),
       {
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
       const content = textParts.map((part) => part.text).join("\n");
 
       if (content) {
-        await supabaseServer.from("scout_messages").insert({
+        await supabase.from("scout_messages").insert({
           scout_id: scoutId,
           role: "user",
           content,
@@ -83,10 +83,11 @@ export async function POST(req: Request) {
   }
 
   // Get current scout data
-  const { data: scoutData } = await supabaseServer
+  const { data: scoutData } = await supabase
     .from("scouts")
     .select("*")
     .eq("id", scoutId)
+    .eq("user_id", user.id)
     .single();
 
   const currentScout = scoutData || {};
@@ -170,20 +171,22 @@ User's detected location: ${location ? `${location.city} (${location.latitude}, 
         }),
         execute: async (params) => {
           // Update the scout with the new information
-          const { error } = await supabaseServer
+          const { error } = await supabase
             .from("scouts")
             .update(params)
-            .eq("id", scoutId);
+            .eq("id", scoutId)
+            .eq("user_id", user.id);
 
           if (error) {
             return { success: false, error: error.message };
           }
 
           // After update, check if scout is complete
-          const { data: updatedScout } = await supabaseServer
+          const { data: updatedScout } = await supabase
             .from("scouts")
             .select("*")
             .eq("id", scoutId)
+            .eq("user_id", user.id)
             .single();
 
           if (updatedScout) {
@@ -216,7 +219,7 @@ User's detected location: ${location ? `${location.city} (${location.latitude}, 
     },
     async onFinish({ text }) {
       // Save assistant message to database
-      await supabaseServer.from("scout_messages").insert({
+      await supabase.from("scout_messages").insert({
         scout_id: scoutId,
         role: "assistant",
         content: text,
