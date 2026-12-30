@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
 import {
   createServerSupabaseClient,
-  supabaseServer,
 } from "@/lib/supabase/server";
-
-// Rate limiting constants
-const MANUAL_RUN_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes between manual runs
 
 export async function POST(req: Request) {
   try {
-    // Get user session for authentication
     const supabase = await createServerSupabaseClient();
     const {
       data: { user },
@@ -20,89 +15,53 @@ export async function POST(req: Request) {
     }
 
     const { scoutId } = await req.json();
-    console.log("[scout/execute] Received scoutId:", scoutId);
 
-    if (!scoutId) {
+    if (typeof scoutId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scoutId)) {
       return NextResponse.json(
-        { error: "scoutId is required" },
+        { error: "Valid scoutId is required" },
         { status: 400 },
       );
     }
 
-    // Verify user owns this scout
-    const { data: scout, error: scoutError } = await supabaseServer
+    const { data: scout, error: scoutError } = await supabase
       .from("scouts")
-      .select("user_id")
+      .select("id")
       .eq("id", scoutId)
+      .eq("user_id", user.id)
       .single();
 
-    if (scoutError || !scout || scout.user_id !== user.id) {
+    if (scoutError || !scout) {
       return NextResponse.json(
         { error: "Scout not found or unauthorized" },
         { status: 403 },
       );
     }
 
-    // Server-side rate limiting: Check for recent execution on this scout
-    const { data: recentExecution } = await supabaseServer
-      .from("scout_executions")
-      .select("started_at")
-      .eq("scout_id", scoutId)
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .single();
-
-    if (recentExecution) {
-      const lastRunTime = new Date(recentExecution.started_at).getTime();
-      const now = Date.now();
-      const elapsed = now - lastRunTime;
-
-      if (elapsed < MANUAL_RUN_COOLDOWN_MS) {
-        const remainingSeconds = Math.ceil(
-          (MANUAL_RUN_COOLDOWN_MS - elapsed) / 1000,
-        );
-        console.log(
-          `[scout/execute] Rate limited: ${remainingSeconds}s remaining for scout ${scoutId}`,
-        );
-        return NextResponse.json(
-          {
-            error: `Please wait ${Math.ceil(remainingSeconds / 60)} minutes before running this scout again`,
-            cooldownRemaining: remainingSeconds,
-          },
-          { status: 429 },
-        );
-      }
-    }
-
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const { data: session } = await supabase.auth.getSession();
+    const accessToken = session.session?.access_token;
 
-    if (!supabaseUrl || !supabaseAnonKey) {
-      console.error("[scout/execute] Supabase config missing");
+    if (!supabaseUrl || !accessToken) {
       return NextResponse.json(
-        { error: "Supabase configuration missing" },
+        { error: "Session unavailable" },
         { status: 500 },
       );
     }
 
-    const edgeFunctionUrl = `${supabaseUrl}/functions/v1/scout-cron?scoutId=${scoutId}`;
-    console.log("[scout/execute] Triggering edge function:", edgeFunctionUrl);
-
-    // Trigger the edge function asynchronously (fire-and-forget)
-    // Don't await - let it run in the background
-    fetch(edgeFunctionUrl, {
+    const response = await fetch(`${supabaseUrl}/functions/v1/scout-cron`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${supabaseAnonKey}`,
+        Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
-    }).catch((error) => {
-      console.error("[scout/execute] Edge function trigger error:", error);
+      body: JSON.stringify({ scoutId }),
     });
 
-    console.log("[scout/execute] Scout execution triggered successfully");
+    const result = await response.json();
+    if (!response.ok) {
+      return NextResponse.json(result, { status: response.status });
+    }
 
-    // Return immediately - the client will receive updates via real-time subscriptions
     return NextResponse.json({
       success: true,
       message: "Scout execution triggered",
@@ -110,8 +69,6 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("[scout/execute] Error triggering scout execution:", error);
-    const message =
-      error instanceof Error ? error.message : "Unknown error occurred";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Unable to trigger scout" }, { status: 500 });
   }
 }

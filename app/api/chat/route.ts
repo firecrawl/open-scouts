@@ -1,9 +1,6 @@
 import { streamText, UIMessage, convertToModelMessages, stepCountIs } from "ai";
 import { openai } from "@ai-sdk/openai";
-import {
-  supabaseServer,
-  createServerSupabaseClient,
-} from "@/lib/supabase/server";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { z } from "zod";
 
 export const maxDuration = 300;
@@ -37,14 +34,8 @@ export async function POST(req: Request) {
 
   const { messages, scoutId, location } = body;
 
-  // Combined: auth check + scout ownership + scout data in parallel
   const supabase = await createServerSupabaseClient();
-  const [authResult, scoutResult] = await Promise.all([
-    supabase.auth.getUser(),
-    supabaseServer.from("scouts").select("*").eq("id", scoutId).single(),
-  ]);
-
-  const user = authResult.data?.user;
+  const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -52,8 +43,9 @@ export async function POST(req: Request) {
     });
   }
 
-  const { data: scoutData, error: scoutError } = scoutResult;
-  if (scoutError || !scoutData || scoutData.user_id !== user.id) {
+  const { data: scoutData, error: scoutError } = await supabase
+    .from("scouts").select("*").eq("id", scoutId).eq("user_id", user.id).single();
+  if (scoutError || !scoutData) {
     return new Response(
       JSON.stringify({ error: "Scout not found or unauthorized" }),
       {
@@ -75,7 +67,7 @@ export async function POST(req: Request) {
       const content = textParts.map((part) => part.text).join("\n");
 
       if (content) {
-        await supabaseServer.from("scout_messages").insert({
+        await supabase.from("scout_messages").insert({
           scout_id: scoutId,
           role: "user",
           content,
@@ -222,10 +214,11 @@ Be conversational and helpful. When scout is complete, tell user they can modify
           frequency?: "daily" | "every_3_days" | "weekly";
         }) => {
           // Update the scout with the new information
-          const { error } = await supabaseServer
+          const { error } = await supabase
             .from("scouts")
             .update(params)
-            .eq("id", scoutId);
+            .eq("id", scoutId)
+            .eq("user_id", user.id);
 
           if (error) {
             return { success: false, error: error.message };
@@ -252,7 +245,7 @@ Be conversational and helpful. When scout is complete, tell user they can modify
     },
     async onFinish({ text }) {
       // Save assistant message to database
-      await supabaseServer.from("scout_messages").insert({
+      await supabase.from("scout_messages").insert({
         scout_id: scoutId,
         role: "assistant",
         content: text,
