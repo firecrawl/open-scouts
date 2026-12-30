@@ -1,0 +1,14 @@
+supabase/migrations/20261230000001_grant_last_test_email_insert.sql
+  h_b58237c6fffd77 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51507b531734c28747afb43b297093bae0c20814",
+  "prompts": {},
+  "humans": {
+    "h_b58237c6fffd77": {
+      "author": "Abimael Martell <1450169+abimaelmartell@users.noreply.github.com>"
+    }
+  }
+}
