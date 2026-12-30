@@ -1,0 +1,14 @@
+supabase/migrations/20261230000000_fix_dispatch_due_scouts.sql
+  h_b58237c6fffd77 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b92f6b0569279ea5c579bcff197483fa135fc36",
+  "prompts": {},
+  "humans": {
+    "h_b58237c6fffd77": {
+      "author": "Abimael Martell <1450169+abimaelmartell@users.noreply.github.com>"
+    }
+  }
+}
