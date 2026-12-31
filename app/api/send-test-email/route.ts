@@ -18,6 +18,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session) {
+      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    }
+
     // Check rate limit - get last test email time from user_preferences
     const { data: preferences } = await supabase
       .from("user_preferences")
@@ -54,13 +62,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Call the edge function with the anon key
+    // Call the edge function with the caller's session token
     const response = await fetch(
       `${supabaseUrl}/functions/v1/send-test-email`,
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${supabaseAnonKey}`,
+          Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ userId: user.id }),

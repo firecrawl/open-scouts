@@ -2,87 +2,37 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { createSendTestEmailHandler } from "./handler.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req) => {
-  // Handle CORS preflight
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
+const supabaseUrl = Deno.env.get("SUPABASE_URL");
+const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+const RESEND_FROM_EMAIL = Deno.env.get("RESEND_FROM_EMAIL") || "Open Scouts <onboarding@resend.dev>";
 
-  try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-    const RESEND_FROM_EMAIL = Deno.env.get("RESEND_FROM_EMAIL") || "Open Scouts <onboarding@resend.dev>";
-
+serve(createSendTestEmailHandler({
+  corsHeaders,
+  resendApiKey: RESEND_API_KEY,
+  async getUser(token) {
     if (!supabaseUrl || !supabaseServiceKey || !supabaseAnonKey) {
       throw new Error("Supabase configuration missing");
     }
-
-    if (!RESEND_API_KEY) {
-      return new Response(
-        JSON.stringify({
-          error: "RESEND_API_KEY not configured in Supabase secrets. Please run: npx supabase secrets set RESEND_API_KEY=your_key"
-        }),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 400,
-        }
-      );
+    const { data: { user }, error } = await createClient(supabaseUrl, supabaseAnonKey).auth.getUser(token);
+    return error ? null : user?.id ?? null;
+  },
+  async getUserById(userId) {
+    if (!supabaseUrl || !supabaseServiceKey || !supabaseAnonKey) {
+      throw new Error("Supabase configuration missing");
     }
-
-    // Get userId from request body
-    const body = await req.json().catch(() => ({}));
-    const { userId } = body;
-
-    if (!userId) {
-      return new Response(
-        JSON.stringify({ error: "userId is required" }),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 400,
-        }
-      );
-    }
-
-    // Create admin client to get user info
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
-
-    // Get the user by ID
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
-
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: "User not found" }),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 404,
-        }
-      );
-    }
-
-    // Use the user's account email
-    if (!user.email) {
-      return new Response(
-        JSON.stringify({
-          error: "Your account doesn't have an email address configured."
-        }),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 400,
-        }
-      );
-    }
-
-    const userEmail = user.email;
-    console.log(`Sending test email to: ${userEmail}`);
-
+    const { data: { user }, error } = await createClient(supabaseUrl, supabaseServiceKey).auth.admin.getUserById(userId);
+    return error ? null : user;
+  },
+  async sendEmail(userEmail) {
     // Create test email HTML
     const emailHtml = `
 <!DOCTYPE html>
@@ -224,14 +174,5 @@ serve(async (req) => {
         status: 200,
       }
     );
-  } catch (error: any) {
-    console.error("Error in send-test-email:", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500,
-      }
-    );
-  }
-});
+  },
+}));
